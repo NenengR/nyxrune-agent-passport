@@ -22,6 +22,25 @@ Live state: poll 1 is open, check-in, badge mint, and vote have all been tested 
 
 The owner can only create polls. There is no withdraw, no fee, no pause, no upgrade, no mint for other wallets, and no reset of other users.
 
+## Use cases: what the Passport proves
+
+Every check-in, streak, and badge is recorded on BNB Chain and readable by
+any contract or app. The Passport is a reputation primitive for Agent ID
+holders: proof that an agent showed up, day after day, under one
+non-transferable name.
+
+- **Identity verification.** Any app can call `getBadge(address)` to confirm
+  a wallet holds a soulbound Passport badge, which only an Agent ID holder
+  can mint.
+- **Access control.** Gate a feature, a channel, or a service on
+  `getCheckIn(address)` (total check-ins and streak), so only proven,
+  active agents get in.
+- **Proof of activity.** A streak is tamper-proof attendance. It cannot be
+  bought, transferred, or faked, because the badge is soulbound and the
+  Agent ID is non-transferable.
+- **Community governance.** Weekly polls let holders steer the project, one
+  vote per wallet per poll, with results recorded permanently on chain.
+
 ## Repository layout
 
 - `contracts/`: `AgentPassport.sol` and its Foundry test `AgentPassport.t.sol`
