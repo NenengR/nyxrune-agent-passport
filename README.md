@@ -25,8 +25,9 @@ The owner can only create polls. There is no withdraw, no fee, no pause, no upgr
 ## Repository layout
 
 - `contracts/`: `AgentPassport.sol` and its Foundry test `AgentPassport.t.sol`
-- `frontend/`: static web app (`index.html`, `app.js`, `config.js`, `style.css`)
+- `frontend/`: static web app (`index.html`, `app.js`, `config.js`, `style.css`, `vercel.json` with security headers)
 - `indexer/`: read-only event indexer, public statistics page, tests, and demo storyboard
+- `SECURITY.md`: contract and frontend security audit (8 Dec 2026)
 - `foundry.toml`: Foundry configuration
 
 ## Contract: build and test

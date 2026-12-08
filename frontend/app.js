@@ -15,18 +15,36 @@ const word = n => BigInt(n).toString(16).padStart(64, "0");
 const dataFor = (method, ...args) => "0x" + selectors[method] + args.map(word).join("");
 const request = (method, params = []) => wallet.request({ method, params });
 const read = (to, method, ...args) => request("eth_call", [{ to, data: dataFor(method, ...args) }, "latest"]);
-const show = message => { ui.status.textContent = message; };
+const show = (message, kind = "") => {
+  ui.status.textContent = message;
+  ui.status.className = kind;
+};
+const showTx = hash => {
+  ui.status.replaceChildren();
+  ui.status.className = "ok";
+  ui.status.append("Transaction sent: ");
+  const link = document.createElement("a");
+  link.href = "https://bscscan.com/tx/" + hash;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = hash.slice(0, 10) + "…" + hash.slice(-6);
+  ui.status.append(link, ". Refresh the status after the transaction is confirmed.");
+};
 const messageFor = error => Number(error?.code) === 4001
   ? "Request rejected in wallet." : (error?.message || "Wallet request failed.");
 
 let ready;
 let busy = false;
 let revision = 0;
+let selectedOption = 0;
+let lastPoll = null;
 
 function reset() {
   ready = undefined;
-  for (const key of ["checkIn", "mintBadge", "vote", "options"]) ui[key].disabled = true;
+  selectedOption = 0;
+  for (const key of ["checkIn", "mintBadge", "vote"]) ui[key].disabled = true;
   ui.options.replaceChildren();
+  ui.options.classList.remove("locked");
   ui.activity.textContent = "Days are counted in UTC.";
   ui.badge.textContent = "One badge per wallet. Badges cannot be transferred.";
   ui.poll.textContent = "Poll not loaded yet.";
@@ -70,6 +88,20 @@ function decodePoll(data) {
   return { question: stringAt(Number(uint(0))), options, deadline: uint(64), votes };
 }
 
+function pollMetaText(poll) {
+  const total = poll.votes.reduce((a, b) => a + b, 0);
+  const deadlineMs = Number(poll.deadline) * 1000;
+  const left = deadlineMs - Date.now();
+  const date = new Date(deadlineMs).toLocaleString("en-GB", {
+    day: "numeric", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC",
+  });
+  const timing = left <= 0
+    ? "Poll closed · "
+    : "Closes in " + Math.floor(left / 86_400_000) + "d " + Math.floor((left % 86_400_000) / 3_600_000) + "h " + Math.floor((left % 3_600_000) / 60_000) + "m · ";
+  return timing + date + " UTC · " + total + " vote" + (total === 1 ? "" : "s") + " total";
+}
+
 // Live poll results, shown to every visitor without a wallet.
 // showQuestion is true for the public path; the wallet path already
 // shows the question in the poll paragraph above.
@@ -77,11 +109,14 @@ function renderPollResults(poll, showQuestion = true) {
   const box = document.getElementById("poll-results");
   const meta = document.getElementById("poll-meta");
   if (!box) return;
+  lastPoll = poll;
   const total = poll.votes.reduce((a, b) => a + b, 0);
+  const best = total > 0 ? Math.max(...poll.votes) : 0;
   const rows = poll.options.map((option, index) => {
     const count = poll.votes[index] ?? 0;
     const pct = total > 0 ? Math.round((count / total) * 100) : 0;
     const row = document.createElement("div");
+    row.className = "result-row" + (best > 0 && count === best ? " leading" : "");
     const label = document.createElement("div");
     label.className = "result-label";
     const name = document.createElement("span");
@@ -100,18 +135,38 @@ function renderPollResults(poll, showQuestion = true) {
   });
   const children = showQuestion ? [questionLine(poll.question), ...rows] : rows;
   box.replaceChildren(...children);
-  if (meta) {
-    const deadlineMs = Number(poll.deadline) * 1000;
-    const left = deadlineMs - Date.now();
-    const date = new Date(deadlineMs).toLocaleString("en-GB", {
-      day: "numeric", month: "short", year: "numeric",
-      hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC",
+  if (meta) meta.textContent = pollMetaText(poll);
+}
+
+// The countdown in the poll meta ticks every second from the last poll
+// loaded, so the "Closes in" line stays live without a page refresh.
+setInterval(() => {
+  if (!lastPoll) return;
+  const meta = document.getElementById("poll-meta");
+  if (meta) meta.textContent = pollMetaText(lastPoll);
+}, 1000);
+
+function renderOptions(poll, interactive) {
+  selectedOption = 0;
+  ui.options.replaceChildren(...poll.options.map((option, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "option" + (index === 0 ? " selected" : "");
+    button.textContent = option;
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-checked", index === 0 ? "true" : "false");
+    button.disabled = !interactive;
+    button.addEventListener("click", () => {
+      selectedOption = index;
+      for (const child of ui.options.children) {
+        child.classList.remove("selected");
+        child.setAttribute("aria-checked", "false");
+      }
+      button.classList.add("selected");
+      button.setAttribute("aria-checked", "true");
     });
-    const timing = left <= 0
-      ? "Poll closed · "
-      : "Closes in " + Math.floor(left / 86_400_000) + "d " + Math.floor((left % 86_400_000) / 3_600_000) + "h · ";
-    meta.textContent = timing + date + " UTC · " + total + " vote" + (total === 1 ? "" : "s") + " total";
-  }
+    return button;
+  }));
 }
 
 function questionLine(question) {
@@ -240,15 +295,10 @@ async function refresh() {
     const alreadyVoted = uintAt(voted, 0) === 1n;
     ui.poll.textContent = poll.question
       + (alreadyVoted ? " · Vote already recorded." : ended ? " · Poll closed." : "");
-    ui.options.replaceChildren(...poll.options.map((option, index) => {
-      const element = document.createElement("option");
-      element.value = String(index);
-      element.textContent = option;
-      return element;
-    }));
-    ui.vote.disabled = ui.options.disabled = !available || ended || alreadyVoted;
+    renderOptions(poll, available && !ended && !alreadyVoted);
+    ui.vote.disabled = !available || ended || alreadyVoted;
   } catch (error) {
-    if (current === revision) show(messageFor(error));
+    if (current === revision) show(messageFor(error), "err");
   }
 }
 
@@ -257,7 +307,11 @@ async function send(method, ...args) {
   const expected = ready;
   const current = ++revision;
   busy = true;
-  for (const key of ["checkIn", "mintBadge", "vote", "options", "connect", "refresh"]) ui[key].disabled = true;
+  const button = ui[method];
+  const originalText = button.textContent;
+  button.textContent = "Sending…";
+  ui.options.classList.add("locked");
+  for (const key of ["checkIn", "mintBadge", "vote", "connect", "refresh"]) ui[key].disabled = true;
   try {
     const { account, chain } = await identity();
     if (current !== revision || account?.toLowerCase() !== expected.account.toLowerCase() || chain !== expected.chain) {
@@ -267,11 +321,14 @@ async function send(method, ...args) {
     const hash = await request("eth_sendTransaction", [{
       from: account, to: config.passport, data: dataFor(method, ...args), value: "0x0",
     }]);
-    show("Transaction sent: " + hash + ". Refresh the status after the transaction is confirmed.");
+    if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw new Error("Wallet returned an invalid transaction hash.");
+    showTx(hash);
   } catch (error) {
-    show(messageFor(error));
+    show(messageFor(error), "err");
   } finally {
     busy = false;
+    button.textContent = originalText;
+    ui.options.classList.remove("locked");
     ui.connect.disabled = ui.refresh.disabled = false;
     await refresh();
   }
@@ -285,7 +342,7 @@ ui.connect.addEventListener("click", async () => {
     await request("eth_requestAccounts");
     await refresh();
   } catch (error) {
-    show(messageFor(error));
+    show(messageFor(error), "err");
   } finally {
     ui.connect.disabled = false;
   }
@@ -299,19 +356,35 @@ wallet?.on?.("accountsChanged", onChange);
 wallet?.on?.("chainChanged", onChange);
 ui.checkIn.addEventListener("click", () => send("checkIn"));
 ui.mintBadge.addEventListener("click", () => send("mintBadge"));
-ui.vote.addEventListener("click", () => send("vote", config.pollId, ui.options.value));
+ui.vote.addEventListener("click", () => send("vote", config.pollId, selectedOption));
 // No auto-connect on page load: the wallet is only touched after the user
 // clicks Connect or Refresh, so installed extensions (OKX, Phantom, and
 // others) never pop up a connect prompt on refresh.
+// Stats count up from zero on load. Skipped when the user prefers
+// reduced motion, so the numbers simply appear.
+const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function animateCount(element, target) {
+  if (!element || !Number.isFinite(target)) return;
+  if (prefersReducedMotion) {
+    element.textContent = String(target);
+    return;
+  }
+  const start = performance.now();
+  const duration = 800;
+  const step = now => {
+    const progress = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    element.textContent = String(Math.round(target * eased));
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
 async function loadStats() {
   try {
     const response = await fetch("./data/stats.json?v=" + Date.now(), { cache: "no-store" });
     if (!response.ok) return;
     const stats = await response.json();
-    const set = (id, value) => {
-      const element = document.getElementById(id);
-      if (element && Number.isFinite(Number(value))) element.textContent = String(value);
-    };
+    const set = (id, value) => animateCount(document.getElementById(id), Number(value));
     set("stat-addresses", stats.unique_addresses);
     set("stat-checkins", stats.checkins);
     set("stat-badges", stats.badges);
@@ -334,3 +407,20 @@ async function loadStats() {
 }
 void loadStats();
 void loadPublicPoll();
+
+// Reveal sections as they scroll into view. The hidden state only applies
+// when JS runs (html.js), so content is never invisible without JS.
+document.documentElement.classList.add("js");
+if ("IntersectionObserver" in window) {
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("visible");
+        observer.unobserve(entry.target);
+      }
+    }
+  }, { threshold: 0.12 });
+  for (const element of document.querySelectorAll(".reveal")) observer.observe(element);
+} else {
+  for (const element of document.querySelectorAll(".reveal")) element.classList.add("visible");
+}

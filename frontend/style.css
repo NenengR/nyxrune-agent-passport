@@ -94,7 +94,7 @@ main { max-width: 68rem; margin: auto; padding: 0 clamp(1rem, 5vw, 4rem) clamp(2
 .target { grid-column: 1 / -1; margin-top: 0.4rem; }
 .target-bar { height: 0.6rem; border-radius: 999px; background: var(--bg-soft); border: 1px solid var(--line); overflow: hidden; }
 .target-bar span {
-  display: block; height: 100%; border-radius: 999px;
+  display: block; height: 100%; width: 100%; border-radius: 999px;
   background: linear-gradient(90deg, #d5bbff, #f6d47c, #d5bbff);
   background-size: 200% 100%;
   animation: barShine 3s linear infinite;
@@ -207,3 +207,47 @@ footer { border-top: 1px solid var(--line); padding: 1.25rem clamp(1rem, 5vw, 4r
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* UI refresh, 8 Dec 2026: icons, hover lift, poll option buttons, live
+   countdown, status colors, and reveal-on-scroll. No em dashes anywhere. */
+
+.agent-link { margin: 0.6rem 0 0; font-size: 0.92rem; }
+
+.stat { transition: transform 0.25s ease, border-color 0.25s ease; }
+.stat:hover { transform: translateY(-3px); border-color: var(--accent); }
+.stat svg { width: 1.3rem; height: 1.3rem; color: var(--accent); margin-bottom: 0.4rem; }
+
+.how li, .card { transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease; }
+.how li:hover, .card:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 0.75rem 1.5rem rgba(0, 0, 0, 0.3); }
+.card-icon { width: 2.6rem; height: 2.6rem; border-radius: 0.7rem; background: var(--accent-soft); border: 1px solid var(--line); display: grid; place-items: center; margin-bottom: 0.7rem; }
+.card-icon svg { width: 1.35rem; height: 1.35rem; color: var(--accent); }
+.card-label { display: block; margin: 0 0 0.45rem; color: var(--muted); font-size: 0.9rem; }
+
+.option-list { display: grid; gap: 0.5rem; margin: 0 0 0.9rem; }
+.option-list.locked .option { opacity: 0.5; pointer-events: none; }
+.option {
+  display: flex; align-items: center; gap: 0.6rem;
+  width: 100%; text-align: left; margin: 0;
+  background: var(--bg-soft); color: var(--text);
+  border: 1px solid var(--line); border-radius: 0.6rem;
+  padding: 0.65rem 0.85rem; font-weight: 550; cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+}
+.option:hover:not(:disabled) { border-color: var(--accent); transform: translateX(2px); }
+.option.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.option:disabled { opacity: 0.5; cursor: default; }
+.option::before {
+  content: ""; flex: none; width: 0.85rem; height: 0.85rem; border-radius: 50%;
+  border: 2px solid var(--faint);
+}
+.option.selected::before { border-color: var(--accent); background: radial-gradient(circle, #f6d47c 0 45%, transparent 50%); }
+
+.result-row.leading .result-label { color: #f6d47c; font-weight: 650; }
+.result-row.leading .result-bar span { background: linear-gradient(90deg, #f6d47c, #d5bbff); }
+
+#status.ok { color: #7ee2a8; }
+#status.err { color: #ff9a9a; }
+#status a { color: var(--accent); }
+
+html.js .reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.6s ease, transform 0.6s ease; }
+html.js .reveal.visible { opacity: 1; transform: translateY(0); }
